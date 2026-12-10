@@ -9,7 +9,7 @@ SuiteCRM 8.10.2 automatically imports configuration under extensions/*/config. T
 From the host root, place reviewed source in local-packages/suitecrm-oidc. Install the package via Composer, preserving existing packages and checking the lock diff. For a path repository the development preview example is:
 
 ```sh
-composer config platform.php 8.3.36 # only if this is the actual chosen PHP runtime
+composer config platform.php 8.4.27 # only if this is the actual chosen PHP runtime
 composer config repositories.librecode-oidc '{"type":"path","url":"local-packages/suitecrm-oidc","options":{"symlink":false,"versions":{"librecodecoop/suitecrm-oidc":"dev-main"}}}'
 composer require 'librecodecoop/suitecrm-oidc:dev-main' --minimal-changes --no-scripts
 mkdir -p extensions/LibreCodeOidc
@@ -21,7 +21,7 @@ php bin/console debug:firewall main --env=prod
 php bin/console lc:oidc install --env=prod
 ```
 
-Pin the source revision and deploy the resulting host Composer lock, not the standalone module lock. Upstream's original platform is PHP 8.1; it must match the intended real runtime. On PHP 8.3 the upstream locked lcobucci/clock 3.0.0 needs a compatible version. Resolve only the minimum necessary changes in staging; do not ignore platform/security requirements. The test runtime includes LDAP and AMQP, required by the upstream lock even if unused. Review inherited upstream security advisories.
+Pin the source revision and deploy the resulting host Composer lock, not the standalone module lock. Upstream's original platform is PHP 8.1; it must match the intended real runtime. On PHP 8.4 the upstream locked lcobucci/clock 3.0.0 and lcobucci/jwt 5.3.0 need compatible versions. Resolve only the minimum necessary changes in staging; do not ignore platform/security requirements. The PHP 8.4 test runtime is based on the pinned SuiteCRM image and includes LDAP, AMQP and Redis, required by the upstream lock even if unused. GMP is not a required extension: the selected JOSE dependencies support the native PHP math implementation. Review inherited upstream security advisories.
 
 The module's install command creates only five lc_oidc_* tables with DBAL, never changes the native users table. Do not run broad doctrine:schema:update against SuiteCRM. Install the legacy guard only after the tables exist:
 

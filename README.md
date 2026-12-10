@@ -17,7 +17,7 @@ A Symfony-native OpenID Connect extension for SuiteCRM 8, maintained by LibreCod
 
 See [installation and operations](docs/installation.md), [security and release gates](docs/security.md) and [Portuguese documentation](docs/pt-BR.md).
 
-PHP 8.3, Symfony 6.4, Doctrine DBAL 3 / ORM 2.20, tested against the pinned upstream SuiteCRM 8.10.2 source. Use the module's lock only for standalone tests; the host owns its own Composer lock.
+PHP 8.4 or later in the PHP 8 series, Symfony 6.4, Doctrine DBAL 3 / ORM 2.20, tested against the pinned upstream SuiteCRM 8.10.2 source. Use the module's lock only for standalone tests; the host owns its own Composer lock.
 
 ```sh
 composer install
