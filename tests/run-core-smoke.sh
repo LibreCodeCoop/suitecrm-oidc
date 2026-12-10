@@ -16,7 +16,7 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e COMPOSER_HOME=/tmp/co
 composer audit --locked --no-dev --format=json > /workspace/oidc-baseline-audit.json || true
 composer config platform.php 8.3.36
 composer config repositories.librecode-oidc '"'"'{"type":"path","url":"local-packages/suitecrm-oidc","options":{"symlink":false,"versions":{"librecodecoop/suitecrm-oidc":"dev-main"}}}'"'"'
-php -r '"'"'$p=json_decode(file_get_contents("composer.json"),true,512,JSON_THROW_ON_ERROR);$p["require"]["librecodecoop/suitecrm-oidc"]="dev-main";file_put_contents("composer.json",json_encode($p,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL);'"'"'
+php -r '"'"'$p=json_decode(file_get_contents("composer.json"),false,512,JSON_THROW_ON_ERROR);$p->require->{"librecodecoop/suitecrm-oidc"}="dev-main";file_put_contents("composer.json",json_encode($p,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL);'"'"'
 composer update librecodecoop/suitecrm-oidc lcobucci/clock --with-dependencies --minimal-changes --no-dev --no-interaction --prefer-dist --no-progress --no-scripts --no-plugins
 composer check-platform-reqs --no-dev
 composer audit --locked --no-dev --format=json > /workspace/oidc-candidate-audit.json || true
