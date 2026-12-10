@@ -1,0 +1,65 @@
+# Installation and operation
+
+## Stage before production
+
+Use a clean checkout of the exact target SuiteCRM version, disposable database, no production credentials or customer data, and a reviewed pinned source revision. Do not update a live vendor directory in place. Back up the host's Composer manifests, code, native configuration and data using the site's established deployment procedure.
+
+SuiteCRM 8.10.2 automatically imports configuration under extensions/*/config. The core also scans every PHP file in extensions/* as an App\\Extension class. Keep the actual Composer package source outside extensions, and copy only the native configuration bridge into the extension directory.
+
+From the host root, place reviewed source in local-packages/suitecrm-oidc. Install the package via Composer, preserving existing packages and checking the lock diff. For a path repository the development preview example is:
+
+```sh
+composer config platform.php 8.3.36 # only if this is the actual chosen PHP runtime
+composer config repositories.librecode-oidc '{"type":"path","url":"local-packages/suitecrm-oidc","options":{"symlink":false,"versions":{"librecodecoop/suitecrm-oidc":"dev-main"}}}'
+composer require 'librecodecoop/suitecrm-oidc:dev-main' --minimal-changes --no-scripts
+mkdir -p extensions/LibreCodeOidc
+cp -R local-packages/suitecrm-oidc/config extensions/LibreCodeOidc/
+cp local-packages/suitecrm-oidc/install/routes.yaml config/routes/librecode_oidc.yaml
+php bin/console cache:clear --env=prod
+php bin/console debug:router --env=prod | grep lc_oidc_
+php bin/console debug:firewall main --env=prod
+php bin/console lc:oidc install --env=prod
+```
+
+Pin the source revision and deploy the resulting host Composer lock, not the standalone module lock. Upstream's original platform is PHP 8.1; it must match the intended real runtime. On PHP 8.3 the upstream locked lcobucci/clock 3.0.0 needs a compatible version. Resolve only the minimum necessary changes in staging; do not ignore platform/security requirements. The test runtime includes LDAP and AMQP, required by the upstream lock even if unused. Review inherited upstream security advisories.
+
+The module's install command creates only five lc_oidc_* tables with DBAL, never changes the native users table. Do not run broad doctrine:schema:update against SuiteCRM. Install the legacy guard only after the tables exist:
+
+```sh
+mkdir -p public/legacy/custom/include/LibreCodeOidc public/legacy/custom/Extension/application/Ext/LogicHooks
+cp local-packages/suitecrm-oidc/install/LegacyHook.php public/legacy/custom/include/LibreCodeOidc/
+cp local-packages/suitecrm-oidc/install/legacy-logic-hook.php public/legacy/custom/Extension/application/Ext/LogicHooks/librecode_oidc.php
+```
+
+Use the native Quick Repair & Rebuild to compile the LogicHooks extension. Verify the compiled hook and actual direct legacy routes before enabling OIDC. Do not edit core files or overwrite other custom hooks. The guard checks presented native session identifiers against the same OIDC registry and blocks revoked/expired sessions on direct legacy requests that invoke the hook. Coverage of all relevant direct legacy entry points must be verified on the deployed topology; this is a release gate.
+
+## Configure and bind
+
+Store config and secrets outside the webroot (example /etc/suitecrm-oidc). Use install/oidc.example.yaml as a starting point; config and secrets should be owned by the operator, readable by the application group, mode 0640 or stricter, never group writable. Generate the token encryption key with openssl rand -base64 32. Supply SUITECRM_OIDC_CONFIG as a **real process environment variable** to CLI, Symfony PHP and legacy PHP (not just a Symfony dotenv entry). Do not store secrets in Git. Preserve the key securely for as long as retained tokens are needed.
+
+Begin with enabled: false. Configure trusted HTTPS origins exactly, including port where applicable; review discovery/token/JWKS/UserInfo/logout endpoints. Restrict DNS and network egress to trusted IdP infrastructure. Configure the reverse proxy so Symfony sees the canonical HTTPS origin. Use secure, HttpOnly, SameSite=Lax session cookies. Redact callback queries, logout redirects, authorization requests and secret-bearing bodies throughout proxy/APM logs, and apply rate limits to public OIDC endpoints. APP_DEBUG must be false in production.
+
+Register a confidential OIDC client at your IdP: authorization_code only, PKCE S256, asymmetric signing and exact URLs:
+
+- https://crm.example.org/oidc/callback/nextcloud
+- https://crm.example.org/oidc/backchannel/nextcloud
+- https://crm.example.org/oidc/logged-out
+
+Use the actual issuer and discovery URL; Nextcloud may use index.php/.well-known/openid-configuration. Scope and group filters must match the IdP. Configure RP logout and revocation only if supported; Back-Channel Logout requires verified signed logout tokens.
+
+Check metadata and link an existing enabled native user by immutable provider subject and native user ID:
+
+```sh
+php bin/console lc:oidc inspect nextcloud --env=prod
+php bin/console lc:oidc bind nextcloud '<verified-subject>' '<native-user-id>' --env=prod
+```
+
+Do not infer subject from email or username. Existing roles/ACL/Security Groups remain unchanged. The current preview does not auto-create accounts and does not bypass local TOTP. The native password login and its own external_auth_only policy remain unchanged. With a recovery account tested in a separate browser, enable OIDC in the config only after review and staging qualification. Navigate to /oidc or /oidc/login/nextcloud. The standard Angular login form is unchanged. SAML mode is an intended coexistence path, not a qualified deployment; do not replace existing SAML authentication until staged testing passes.
+
+## Revocation, monitoring and rollback
+
+Disable an association with `php bin/console lc:oidc disable nextcloud '<verified-subject>' --env=prod`. Its federated sessions are invalidated on the next guarded request. Native account offboarding and API credentials remain separate. Group claims are checked on reauthentication. Signed logout events revoke matching sessions and protect against replay. Native logout is local; use the explicit federated sign-out form on /oidc for optional remote logout/revocation.
+
+Schedule `php bin/console lc:oidc prune --env=prod` daily. Expired token ciphertext, attempts, replay records and old audit events are cleared. Keep session tombstones until the corresponding legacy session files are physically destroyed; deleting them prematurely can weaken the direct legacy guard. Establish a safe operator retention process before scaling.
+
+Rollback: set enabled: false and keep the config, hook and tables. This denies existing OIDC sessions on guarded requests, retains native login and avoids deleting CRM data. Do not remove the guard/package or drop the registry until all federated native/legacy sessions have been invalidated and physically purged. No broad database rollback or global session purge without explicit operational approval.

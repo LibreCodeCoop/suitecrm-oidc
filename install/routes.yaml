@@ -1,0 +1,3 @@
+librecode_oidc:
+    resource: '../../vendor/librecodecoop/suitecrm-oidc/src/Controller/OidcController.php'
+    type: attribute

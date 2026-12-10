@@ -1,0 +1,25 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, audit and test
+        run: |
+          image=ghcr.io/librecodecoop/akaunting-docker-php@sha256:94a478100f5ebb5a79b28a2d377da45ec094ecfe16c8d9cf1a1f788fbb8da44d
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e COMPOSER_HOME=/tmp/composer -v "$PWD:/workspace" -w /workspace --entrypoint sh "$image" -ec 'composer validate --strict; composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-plugins; composer audit --locked --abandoned=report'
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/workspace" -w /workspace --entrypoint sh "$image" -ec 'find src config install tests -name "*.php" -print0 | xargs -0 -n1 php -l; vendor/bin/phpunit --configuration phpunit.xml'
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: SuiteCRM 8.10.2 container, routes, firewall, schema
+        run: sh tests/run-core-smoke.sh
