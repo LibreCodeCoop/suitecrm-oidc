@@ -1,4 +1,6 @@
 enabled: false
+# With AUTH_TYPE=native, opt in to direct OIDC from the normal CRM URL:
+# default_provider: nextcloud
 base_url: 'https://crm.example.org'
 trusted_origins:
   - 'https://idp.example.org'

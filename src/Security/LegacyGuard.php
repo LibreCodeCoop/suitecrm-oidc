@@ -33,15 +33,32 @@ final class LegacyGuard
             $settings=new Settings((string)(getenv('SUITECRM_OIDC_CONFIG')?:($_ENV['SUITECRM_OIDC_CONFIG']??'')));
             $db=$GLOBALS['db'];
             foreach(array_keys($keys) as $key){
-                // key is a locally generated SHA-256 hexadecimal value, not
-                // a raw request field. Native DBManager preserves host DB access.
-                $sql="SELECT s.provider,s.revision,s.revoked,s.expires,i.enabled AS binding_enabled,u.status AS user_status,u.deleted AS user_deleted,u.portal_only AS portal_only,u.is_group AS is_group,(SELECT COUNT(*) FROM lc_oidc_replays r WHERE r.provider=s.provider AND r.issued>=s.issued AND (r.identity_key IS NULL OR r.identity_key=s.identity_key) AND (r.sid_key IS NULL OR r.sid_key=s.sid_key)) AS logout_after FROM lc_oidc_sessions s LEFT JOIN lc_oidc_identities i ON i.identity_key=s.identity_key LEFT JOIN users u ON u.id=s.user_id WHERE s.session_key='".$key."'";
-                $result=$db->query($sql,false,'OIDC session check',true);
-                if($result===false||$result===null)$this->deny();
-                $row=$db->fetchByAssoc($result,false);
-                if($row && (!Registry::validRow($settings,$row)||strtolower((string)$row['user_status'])!=='active'||(bool)$row['user_deleted']||(bool)$row['portal_only']||(bool)$row['is_group']))$this->deny();
+                if(!$this->allows($db,$settings,$key))$this->deny();
             }
         }catch(\Throwable){$this->deny();}
+    }
+    /** Native DBManager interface, including separate native-account lookup.
+     * Comparing two independently installed tables' text columns in SQL can
+     * fail even on a valid UUID (e.g. mixed MariaDB collations). No schema
+     * alteration or backend-specific COLLATE expression is required.
+     */
+    public function allows(object $db,Settings $settings,string $key): bool
+    {
+        if(!preg_match('/^[a-f0-9]{64}$/D',$key))return false;
+        try{
+            $sql="SELECT s.provider,s.revision,s.revoked,s.expires,s.user_id,i.user_id AS binding_user_id,i.enabled AS binding_enabled,(SELECT COUNT(*) FROM lc_oidc_replays r WHERE r.provider=s.provider AND r.issued>=s.issued AND (r.identity_key IS NULL OR r.identity_key=s.identity_key) AND (r.sid_key IS NULL OR r.sid_key=s.sid_key)) AS logout_after FROM lc_oidc_sessions s LEFT JOIN lc_oidc_identities i ON i.identity_key=s.identity_key WHERE s.session_key='".$key."'";
+            $result=$db->query($sql,false,'OIDC session check',true);
+            if($result===false||$result===null)return false;
+            $row=$db->fetchByAssoc($result,false);
+            if(!$row)return true; // Unrelated native session.
+            if(!Registry::validRow($settings,$row))return false;
+            $id=$row['user_id'];
+            if(!is_string($id)||!preg_match('/^[a-zA-Z0-9-]{1,36}$/D',$id)||$id!==$row['binding_user_id'])return false;
+            $result=$db->query("SELECT id,status,deleted,portal_only,is_group FROM users WHERE id='".$id."'",false,'OIDC native account check',true);
+            if($result===false||$result===null)return false;
+            $user=$db->fetchByAssoc($result,false);
+            return $user&&$user['id']===$id&&strtolower((string)$user['status'])==='active'&&!(bool)$user['deleted']&&!(bool)$user['portal_only']&&!(bool)$user['is_group'];
+        }catch(\Throwable){return false;}
     }
     private function deny(): never
     {

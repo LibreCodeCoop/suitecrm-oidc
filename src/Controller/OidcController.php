@@ -29,7 +29,8 @@ final class OidcController
             $body.='<form method="post" action="'.$base.'/oidc/sign-out"><input type="hidden" name="_token" value="'.$token.'"><button>Sign out of identity provider</button></form>';
         }
         foreach($this->settings->providers as $p)$body.='<p><a href="'.$base.'/oidc/login/'.$p->slug.'">'.htmlspecialchars($p->label,ENT_QUOTES,'UTF-8').'</a></p>';
-        return Responses::safe(new Response($body.'<p><a href="'.$base.'/">Native SuiteCRM login</a></p><p>Supercharged by SuiteCRM</p></main></html>',200,['Content-Type'=>'text/html; charset=UTF-8']));
+        $native=$this->settings->defaultProvider===null?'/':'/?native=1';
+        return Responses::safe(new Response($body.'<p><a href="'.$base.$native.'">Native SuiteCRM login</a></p><p>Supercharged by SuiteCRM</p></main></html>',200,['Content-Type'=>'text/html; charset=UTF-8']));
     }
     #[Route('/oidc/login/{slug}',name:'lc_oidc_begin',methods:['GET'])]
     public function begin(Request $request,string $slug): Response

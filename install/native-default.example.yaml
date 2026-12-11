@@ -1,0 +1,10 @@
+# Optional operator-owned Symfony bridge. Copy only when AUTH_TYPE=native
+# and enabled/default_provider are set and validated in OIDC config.
+# Place under extensions/LibreCodeOidc/config/native-default.yaml.
+parameters:
+  auth.logout.after_logout_path: './oidc'
+security:
+  firewalls:
+    main:
+      logout:
+        target: /oidc

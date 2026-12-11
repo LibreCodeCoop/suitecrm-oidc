@@ -4,7 +4,7 @@ use LibreCode\SuiteCrmOidc\Config\Settings;
 use LibreCode\SuiteCrmOidc\Console\OidcCommand;
 use LibreCode\SuiteCrmOidc\Controller\OidcController;
 use LibreCode\SuiteCrmOidc\Protocol\OidcClient;
-use LibreCode\SuiteCrmOidc\Security\{NativeUsers,OidcAuthenticator,SessionSubscriber};
+use LibreCode\SuiteCrmOidc\Security\{DefaultLoginSubscriber,NativeUsers,OidcAuthenticator,SessionSubscriber};
 use LibreCode\SuiteCrmOidc\Storage\{Registry,Schema};
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -22,6 +22,9 @@ return static function(ContainerConfigurator $config): void {
     // The extension root config is imported exactly once by SuiteCRM 8.
     // Do not register a new firewall or replace the native provider.
     $main=['custom_authenticators'=>[OidcAuthenticator::class]];
-    if(($_ENV['AUTH_TYPE']??'native')==='native')$main['entry_point']=OidcAuthenticator::class;
+    if(($_ENV['AUTH_TYPE']??'native')==='native'){
+        $main['entry_point']=OidcAuthenticator::class;
+        $services->set(DefaultLoginSubscriber::class);
+    }
     $config->extension('security',['firewalls'=>['main'=>$main]]);
 };

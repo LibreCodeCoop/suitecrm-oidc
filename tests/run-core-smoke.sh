@@ -45,6 +45,7 @@ grep lc_oidc_ /tmp/routes
 php bin/console debug:firewall main --env=prod --no-debug > /tmp/firewall
 test "$(grep -c "LibreCode\\\\SuiteCrmOidc\\\\Security\\\\OidcAuthenticator" /tmp/firewall)" = 2
 grep AppJsonLoginAuthenticator /tmp/firewall
+php bin/console debug:event-dispatcher kernel.request --env=prod --no-debug | grep -F DefaultLoginSubscriber
 php bin/console debug:event-dispatcher --dispatcher=security.event_dispatcher.main "Symfony\Component\Security\Http\Event\LoginSuccessEvent" --env=prod --no-debug > /tmp/events
 grep LoginSuccessEventListener /tmp/events
 grep SessionSubscriber /tmp/events
@@ -61,6 +62,8 @@ php bin/console debug:firewall main --env=prod --no-debug > /tmp/firewall
 grep -F AppSamlAuthenticator /tmp/firewall
 grep -F app.saml.authenticator /tmp/firewall
 grep -F OidcAuthenticator /tmp/firewall
+php bin/console debug:event-dispatcher kernel.request --env=prod --no-debug > /tmp/saml-request-listeners
+if grep -F DefaultLoginSubscriber /tmp/saml-request-listeners; then exit 1; fi
 php bin/console debug:router --env=prod --no-debug | grep lc_oidc_callback
 php bin/console lc:oidc install --env=prod --no-debug
 echo SAML_FIREWALL_COEXISTENCE_OK
