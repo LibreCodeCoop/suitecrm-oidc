@@ -17,6 +17,8 @@ jobs:
           docker build -t "$image" -f tests/runtime/Dockerfile tests/runtime
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e COMPOSER_HOME=/tmp/composer -v "$PWD:/workspace" -w /workspace --entrypoint sh "$image" -ec 'composer validate --strict; composer install --no-interaction --prefer-dist --no-progress --no-scripts --no-plugins; composer audit --locked --abandoned=report'
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/workspace" -w /workspace --entrypoint sh "$image" -ec 'find src config install tests -name "*.php" -print0 | xargs -0 -n1 php -l; vendor/bin/phpunit --configuration phpunit.xml'
+      - name: MariaDB mixed collation regression
+        run: sh tests/run-mariadb-guard-smoke.sh
   upstream:
     runs-on: ubuntu-latest
     timeout-minutes: 25

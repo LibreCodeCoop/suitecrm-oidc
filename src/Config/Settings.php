@@ -11,6 +11,7 @@ final class Settings
     public readonly bool $enabled;
     public readonly string $baseUrl;
     public readonly array $providers;
+    public readonly ?string $defaultProvider;
     private readonly ?string $key;
     public readonly ?string $error;
     public function __construct(string $path)
@@ -18,17 +19,17 @@ final class Settings
         // A malformed deployment configuration disables federated login, not
         // the native recovery path. Never expose parser exception details.
         try{
-            [$enabled,$base,$providers,$key]=self::load($path);
+            [$enabled,$base,$providers,$key,$defaultProvider]=self::load($path);
             $error=null;
         }catch(\Throwable $e){
-            [$enabled,$base,$providers,$key]=[false,'',[],null];
+            [$enabled,$base,$providers,$key,$defaultProvider]=[false,'',[],null,null];
             $error=$e instanceof Denied?$e->reason:'invalid_configuration';
         }
-        $this->enabled=$enabled;$this->baseUrl=$base;$this->providers=$providers;$this->key=$key;$this->error=$error;
+        $this->enabled=$enabled;$this->baseUrl=$base;$this->providers=$providers;$this->defaultProvider=$defaultProvider;$this->key=$key;$this->error=$error;
     }
     private static function load(string $path): array
     {
-        if($path==='')return [false,'',[],null];
+        if($path==='')return [false,'',[],null,null];
         $data=Yaml::parseFile(self::privateFile($path));
         if(!is_array($data)||!is_bool($data['enabled']??null)) throw new Denied('invalid_configuration');
         $base=rtrim(Provider::string($data,'base_url',2048),'/');
@@ -48,7 +49,9 @@ final class Settings
         $key=isset($data['token_key_file'])?base64_decode(self::readSecret($data['token_key_file']),true):null;
         if($key!==null&&(!is_string($key)||strlen($key)!==SODIUM_CRYPTO_SECRETBOX_KEYBYTES)) throw new Denied('invalid_token_key');
         foreach($providers as $p) if(($p->rp_logout||$p->revoke_tokens)&&$key===null) throw new Denied('token_key_required');
-        return [$data['enabled'],$base,$providers,$key];
+        $defaultProvider=$data['default_provider']??null;
+        if($defaultProvider!==null&&(!is_string($defaultProvider)||!isset($providers[$defaultProvider])))throw new Denied('invalid_default_provider');
+        return [$data['enabled'],$base,$providers,$key,$defaultProvider];
     }
     private static function privateFile(string $path): string
     {

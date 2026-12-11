@@ -22,12 +22,12 @@ abstract class TestCase extends Base
         rmdir($this->dir);
         parent::tearDown();
     }
-    protected function settings(array $overrides=[],bool $enabled=true): Settings
+    protected function settings(array $overrides=[],bool $enabled=true,array $settingsOverrides=[]): Settings
     {
         $p=$this->dir.'/secret';file_put_contents($p,'test-secret-only');chmod($p,0600);
         $key=$this->dir.'/key';file_put_contents($key,base64_encode(random_bytes(32)));chmod($key,0600);
         $config=$this->dir.'/config.yaml';
-        file_put_contents($config,Yaml::dump([
+        file_put_contents($config,Yaml::dump(array_replace([
             'enabled'=>$enabled,'base_url'=>'https://rp.example.test',
             'trusted_origins'=>['https://idp.example.test','https://other.example.test'],
             'token_key_file'=>$key,
@@ -36,7 +36,7 @@ abstract class TestCase extends Base
                 'client_secret_file'=>$p,'scopes'=>'openid profile email groups','required_groups'=>['Accounting'],
                 'rp_logout'=>true,'backchannel_logout'=>true,'revoke_tokens'=>true,
             ],$overrides)],
-        ],10,2));chmod($config,0600);
+        ],$settingsOverrides),10,2));chmod($config,0600);
         return new Settings($config);
     }
     protected function registry(Settings $settings): array

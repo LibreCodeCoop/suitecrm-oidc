@@ -11,6 +11,7 @@ use Symfony\Component\HttpKernel\{HttpKernelInterface,HttpKernel};
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Http\Authentication\AuthenticatorManager;
+use Symfony\Component\Security\Http\Event\LogoutEvent;
 use Symfony\Component\Security\Http\EventListener\SessionStrategyListener;
 use Symfony\Component\Security\Http\Session\SessionAuthenticationStrategy;
 
@@ -41,7 +42,7 @@ final class SymfonyAuthenticationTest extends TestCase
             'state'=>$attempt['state'],'code'=>'authorization-code','iss'=>IdentityProvider::ISSUER,
         ]),'GET',[],[$session->getName()=>$original]);
         $request->setSession($session);$request->attributes->set('_route','lc_oidc_callback');$request->attributes->set('slug','idp');
-        return [$manager,$request,$session,$original,$registry,$tokens,$subscriber,$p,$legacy];
+        return [$manager,$request,$session,$original,$registry,$tokens,$subscriber,$p,$legacy,$idp];
     }
     public function testActualSymfonyAuthenticatorManagerMigratesSessionAndRevocationDeniesRequest(): void
     {
@@ -63,6 +64,39 @@ final class SymfonyAuthenticationTest extends TestCase
         self::assertNull($tokens->getToken());
         self::assertFalse($session->has(SessionSubscriber::MARKER));
         self::assertSame(1,$legacy->logouts);
+    }
+    public function testLocalLogoutRevokesOnlyLocalSession(): void
+    {
+        [$manager,$request,$session,$original,$registry,$tokens,$subscriber,$p,$legacy,$idp]=$this->setupFlow();
+        self::assertTrue($manager->supports($request));
+        $manager->authenticateRequest($request);
+        $logout=Request::create('https://rp.example.test/logout','POST');
+        $logout->setSession($session);
+        $event=new LogoutEvent($logout,$tokens->getToken());
+        $subscriber->logout($event);
+        $row=$registry->session($session->getId());
+        self::assertFalse($registry->valid($row));
+        self::assertNotNull($row['revoked']);
+        self::assertNull($row['id_token']);
+        self::assertFalse($idp->revoked);
+        self::assertNull($event->getResponse());
+    }
+    public function testExplicitFederatedLogoutRevokesAndRedirectsToTrustedIdp(): void
+    {
+        [$manager,$request,$session,$original,$registry,$tokens,$subscriber,$p,$legacy,$idp]=$this->setupFlow();
+        self::assertTrue($manager->supports($request));
+        $manager->authenticateRequest($request);
+        $logout=Request::create('https://rp.example.test/oidc/sign-out','POST');
+        $logout->setSession($session);
+        $logout->attributes->set('_lc_oidc_federated_logout',true);
+        $event=new LogoutEvent($logout,$tokens->getToken());
+        $subscriber->logout($event);
+        self::assertFalse($registry->valid($registry->session($session->getId())));
+        self::assertTrue($idp->revoked);
+        $location=$event->getResponse()->headers->get('Location');
+        self::assertStringStartsWith(IdentityProvider::ISSUER.'/logout?',$location);
+        parse_str(parse_url($location,PHP_URL_QUERY),$params);
+        self::assertSame('https://rp.example.test/oidc/logged-out',$params['post_logout_redirect_uri']);
     }
     public function testUnboundAccountNeverAuthenticates(): void
     {
