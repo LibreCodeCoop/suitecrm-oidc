@@ -57,7 +57,7 @@ final class LegacyGuard
             $result=$db->query("SELECT id,status,deleted,portal_only,is_group FROM users WHERE id='".$id."'",false,'OIDC native account check',true);
             if($result===false||$result===null)return false;
             $user=$db->fetchByAssoc($result,false);
-            return $user&&$user['id']===$id&&strtolower((string)$user['status'])==='active'&&!(bool)$user['deleted']&&!(bool)$user['portal_only']&&!(bool)$user['is_group'];
+            return $user&&Registry::validRow($settings,$row)&&$user['id']===$id&&strtolower((string)$user['status'])==='active'&&!(bool)$user['deleted']&&!(bool)$user['portal_only']&&!(bool)$user['is_group'];
         }catch(\Throwable){return false;}
     }
     private function deny(): never
