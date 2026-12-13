@@ -35,10 +35,14 @@ composer check-platform-reqs --no-dev
 audit_snapshot /workspace/oidc-candidate-audit.json
 php -r '"'"'function adv($f){$j=json_decode(file_get_contents($f),true,512,JSON_THROW_ON_ERROR);if(!isset($j["advisories"]))throw new RuntimeException("Missing audit data");$a=[];foreach($j["advisories"] as $pkg=>$items)foreach($items as $i)$a[$pkg.":".($i["advisoryId"]??$i["cve"])]=true;return $a;}$a=adv("oidc-baseline-audit.json");$b=adv("oidc-candidate-audit.json");echo "Baseline advisories ".count($a).", candidate ".count($b).PHP_EOL;if(array_diff_key($b,$a))throw new RuntimeException("New advisories");'"'"'
 '
+# Exercise the optional native logout bridge with the real Symfony container.
+cp "$root/install/native-default.example.yaml" "$tmp/core/extensions/LibreCodeOidc/config/native-default.yaml"
 docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e APP_ENV=prod -e APP_DEBUG=0 -e AUTH_TYPE=native \
     -e APP_SECRET=synthetic-test-secret -e DATABASE_URL=sqlite:////workspace/var/oidc-fixture.sqlite -e SITE_URL=https://rp.example.test \
     -v "$tmp/core:/workspace" -w /workspace --entrypoint sh "$image" -ec '
 php bin/console cache:clear --env=prod --no-debug --no-warmup
+php bin/console debug:container --parameter=auth.logout.after_logout_path --env=prod --no-debug | grep -F "./?native=1"
+php bin/console debug:config security firewalls --env=prod --no-debug | grep -F "/?native=1"
 php bin/console debug:router --env=prod --no-debug > /tmp/routes
 test "$(grep -c lc_oidc_ /tmp/routes)" = 6
 grep lc_oidc_ /tmp/routes
@@ -53,6 +57,8 @@ php bin/console lc:oidc install --env=prod --no-debug
 php bin/console lc:oidc install --env=prod --no-debug
 php -r '"'"'$db=new PDO("sqlite:/workspace/var/oidc-fixture.sqlite");$n=$db->query("SELECT count(*) FROM sqlite_master WHERE type=\"table\" AND name LIKE \"lc_oidc_%\"")->fetchColumn();if($n!=5)exit(1);echo "CORE_SCHEMA_OK ".$n.PHP_EOL;'"'"'
 '
+# The optional direct-login bridge is not installed in SAML mode.
+rm "$tmp/core/extensions/LibreCodeOidc/config/native-default.yaml"
 # Recompile the same disposable core in the deployed authentication mode.
 docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e APP_ENV=prod -e APP_DEBUG=0 -e AUTH_TYPE=saml \
     -e SAML_AUTO_CREATE=disabled -e APP_SECRET=synthetic-test-secret -e DATABASE_URL=sqlite:////workspace/var/oidc-fixture.sqlite -e SITE_URL=https://rp.example.test \

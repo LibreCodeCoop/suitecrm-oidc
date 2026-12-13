@@ -11,7 +11,7 @@ A Symfony-native OpenID Connect extension for SuiteCRM 8, maintained by LibreCod
 - Optional first-login creation of a non-admin external-auth-only native account with one explicitly configured local role and Security Group. Disabled by default; existing bindings are never reassigned.
 - Native Symfony session migration, session lifetime and local revocation, signed Back-Channel Logout with replay and in-flight logout protection, optional RP-Initiated Logout and token revocation.
 - Deployment-owned configuration with secret files, encrypted retained tokens, epoch timestamps, additive idempotent tables, audit, CLI administration and metadata diagnostics.
-- Dedicated login chooser at /oidc, configurable provider button label, native login remains available.
+- Direct login at / and /oidc when a default provider is configured; chooser for other deployments, native recovery and explicit federated sign-out remain available.
 - Legacy session guard via the supported application LogicHooks extension mechanism.
 
 ## Installation
