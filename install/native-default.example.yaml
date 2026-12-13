@@ -2,9 +2,9 @@
 # and enabled/default_provider are set and validated in OIDC config.
 # Place under extensions/LibreCodeOidc/config/native-default.yaml.
 parameters:
-  auth.logout.after_logout_path: './oidc'
+  auth.logout.after_logout_path: './?native=1'
 security:
   firewalls:
     main:
       logout:
-        target: /oidc
+        target: '/?native=1'

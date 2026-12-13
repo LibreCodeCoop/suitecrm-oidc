@@ -5,7 +5,7 @@ namespace LibreCode\SuiteCrmOidc\Controller;
 use LibreCode\SuiteCrmOidc\Config\Settings;
 use LibreCode\SuiteCrmOidc\Protocol\{Denied,OidcClient,OriginPolicy};
 use LibreCode\SuiteCrmOidc\Storage\Registry;
-use LibreCode\SuiteCrmOidc\Security\{OidcAuthenticator,Responses};
+use LibreCode\SuiteCrmOidc\Security\{OidcAuthenticator,Responses,SessionSubscriber};
 use Symfony\Component\HttpFoundation\{Request,Response,RedirectResponse};
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -21,14 +21,26 @@ final class OidcController
     public function index(Request $request): Response
     {
         if(!$this->settings->enabled)return new Response('',404);
+        $authenticated=$this->tokens->getToken()?->getUser()!==null;
+        $federated=$authenticated&&$request->hasSession()&&$request->getSession()->has(SessionSubscriber::MARKER);
+        $explicitSignOut=($request->query->all()['signout']??null)==='1';
+        if($this->settings->defaultProvider!==null){
+            if($request->query->has('failed')||($explicitSignOut&&!$federated))return $this->afterLogout();
+            // Do not show a provider chooser in direct-login deployments.
+            // Keep the explicit, CSRF-protected global sign-out form available.
+            if(!$explicitSignOut){
+                $path=$authenticated?'/':'/oidc/login/'.$this->settings->defaultProvider;
+                return Responses::safe(new RedirectResponse($this->settings->baseUrl.$path));
+            }
+        }
         $base=htmlspecialchars($this->settings->baseUrl,ENT_QUOTES,'UTF-8');
         $body='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SuiteCRM — OpenID Connect</title><main><h1>SuiteCRM — OpenID Connect</h1>';
         if($request->query->has('failed'))$body.='<p role="alert">Federated authentication failed. Contact your administrator.</p>';
-        if($request->hasSession()&&$request->getSession()->has(\LibreCode\SuiteCrmOidc\Security\SessionSubscriber::MARKER)){
+        if($federated){
             $token=htmlspecialchars($this->csrf->getToken('lc_oidc_logout')->getValue(),ENT_QUOTES,'UTF-8');
             $body.='<form method="post" action="'.$base.'/oidc/sign-out"><input type="hidden" name="_token" value="'.$token.'"><button>Sign out of identity provider</button></form>';
         }
-        foreach($this->settings->providers as $p)$body.='<p><a href="'.$base.'/oidc/login/'.$p->slug.'">'.htmlspecialchars($p->label,ENT_QUOTES,'UTF-8').'</a></p>';
+        if($this->settings->defaultProvider===null)foreach($this->settings->providers as $p)$body.='<p><a href="'.$base.'/oidc/login/'.$p->slug.'">'.htmlspecialchars($p->label,ENT_QUOTES,'UTF-8').'</a></p>';
         $native=$this->settings->defaultProvider===null?'/':'/?native=1';
         return Responses::safe(new Response($body.'<p><a href="'.$base.$native.'">Native SuiteCRM login</a></p><p>Supercharged by SuiteCRM</p></main></html>',200,['Content-Type'=>'text/html; charset=UTF-8']));
     }
@@ -45,7 +57,10 @@ final class OidcController
             $params=$this->registry->begin($p,$s->getId());
             $s->set(OidcAuthenticator::ATTEMPT,$params);
             return Responses::safe(new RedirectResponse($this->protocol->authorizationUrl($p,$params)));
-        }catch(\Throwable){return Responses::safe(new Response('Federated sign-in unavailable.',400));}
+        }catch(\Throwable){
+            if(isset($p)&&$p->slug===$this->settings->defaultProvider)return $this->afterLogout();
+            return Responses::safe(new Response('Federated sign-in unavailable.',400));
+        }
     }
     #[Route('/oidc/callback/{slug}',name:'lc_oidc_callback',methods:['GET'])]
     public function callback(): Response
@@ -58,12 +73,17 @@ final class OidcController
     {
         $token=$request->request->all()['_token']??null;
         if(!is_string($token)||!$this->csrf->isTokenValid(new CsrfToken('lc_oidc_logout',$token))
-            ||!$request->getSession()->has(\LibreCode\SuiteCrmOidc\Security\SessionSubscriber::MARKER))return Responses::safe(new Response('Forbidden',403));
+            ||!$request->getSession()->has(SessionSubscriber::MARKER))return Responses::safe(new Response('Forbidden',403));
         $request->attributes->set('_lc_oidc_federated_logout',true);
-        return Responses::safe($this->security->logout(false)??new RedirectResponse($this->settings->baseUrl.'/oidc'));
+        return Responses::safe($this->security->logout(false)??$this->afterLogout());
     }
     #[Route('/oidc/logged-out',name:'lc_oidc_logged_out',methods:['GET'])]
-    public function loggedOut(): Response{return Responses::safe(new RedirectResponse($this->settings->baseUrl.'/oidc'));}
+    public function loggedOut(): Response{return $this->afterLogout();}
+    private function afterLogout(): RedirectResponse
+    {
+        $path=$this->settings->enabled&&$this->settings->defaultProvider===null?'/oidc':'/?native=1';
+        return Responses::safe(new RedirectResponse($this->settings->baseUrl.$path));
+    }
     #[Route('/oidc/backchannel/{slug}',name:'lc_oidc_backchannel',methods:['POST'])]
     public function backchannel(Request $request,string $slug): Response
     {
