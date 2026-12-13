@@ -61,9 +61,35 @@ try{
     $registry->disable($p,'jit-one');
     try{$provision->create($p,$claim);throw new RuntimeException('Disabled binding recreated');}catch(Denied $e){}
     check((int)$db->fetchOne("SELECT COUNT(*) FROM users WHERE user_name='jit-one'")===1,'Disabled user duplicated');
+    // An existing custom-field table must be transactional, even if the
+    // fixture has no custom field defaults. Refuse before saving a native user.
+    $db->executeStatement('CREATE TABLE users_cstm (id_c CHAR(36) PRIMARY KEY) ENGINE=MyISAM');
+    $custom=array_replace($claim,['subject'=>'jit-custom','email'=>'jit-custom@example.test']);
+    try {
+        try{$provision->create($p,$custom);throw new RuntimeException('Nontransactional custom storage accepted');}
+        catch(Denied $e){check($e->reason==='provision_database','Wrong storage denial');}
+        check($registry->findIdentity($p,'jit-custom')===null,'Unsafe binding created');
+        check((int)$db->fetchOne("SELECT COUNT(*) FROM users WHERE user_name='jit-custom'")===0,'Unsafe native account created');
+        $db->executeStatement('ALTER TABLE users_cstm ENGINE=InnoDB');
+        $provision->create($p,$custom);
+        check($registry->identity($p,'jit-custom')['enabled']==1,'Transactional custom storage rejected');
+    } finally {
+        $db->executeStatement('DROP TABLE users_cstm');
+    }
+    // Native user saves write cache_rebuild as well as account data.
+    $db->executeStatement('ALTER TABLE cache_rebuild ENGINE=MyISAM');
+    try {
+        $unsafe=array_replace($claim,['subject'=>'jit-cache','email'=>'jit-cache@example.test']);
+        try{$provision->create($p,$unsafe);throw new RuntimeException('Nontransactional native cache storage accepted');}
+        catch(Denied $e){check($e->reason==='provision_database','Wrong cache storage denial');}
+        check($registry->findIdentity($p,'jit-cache')===null,'Unsafe cache binding created');
+        check((int)$db->fetchOne("SELECT COUNT(*) FROM users WHERE user_name='jit-cache'")===0,'Unsafe cache account created');
+    } finally {
+        $db->executeStatement('ALTER TABLE cache_rebuild ENGINE=InnoDB');
+    }
     // Force failure after native creation and ACL assignment; all writes must roll back.
     $counts=[];
-    foreach(['users','user_preferences','acl_roles_users','securitygroups_users','email_addresses','email_addr_bean_rel','lc_oidc_identities'] as $table){
+    foreach(['users','user_preferences','acl_roles_users','securitygroups_users','email_addresses','email_addr_bean_rel','cache_rebuild','lc_oidc_identities','lc_oidc_audit'] as $table){
         $counts[$table]=(int)$db->fetchOne('SELECT COUNT(*) FROM '.$table);
     }
     $db->executeStatement("CREATE TRIGGER jit_fail BEFORE INSERT ON lc_oidc_identities FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic rollback'");

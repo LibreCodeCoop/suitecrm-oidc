@@ -63,12 +63,18 @@ class NativeProvisioning
             }
             // Concurrent first logins must reuse the binding, never create twice.
             if($this->registry->findIdentity($provider,$uid)!==null)return;
-            // Refuse nontransactional legacy schemas, for the required tables.
+            // Native User::save also writes cache_rebuild and, where present,
+            // custom user storage. Reject unsafe storage before creating anything.
             $tables=['users','user_preferences','email_addresses','email_addr_bean_rel',
-                'acl_roles_users','securitygroups_users','lc_oidc_identities','lc_oidc_audit'];
-            $placeholders=implode(',',array_fill(0,count($tables),'?'));
-            $n=$connection->execute_query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($placeholders) AND ENGINE='InnoDB'",$tables)->fetch_column();
-            if((int)$n!==count($tables))throw new Denied('provision_database');
+                'acl_roles_users','securitygroups_users','cache_rebuild','lc_oidc_identities','lc_oidc_audit'];
+            $all=[...$tables,'users_cstm'];
+            $placeholders=implode(',',array_fill(0,count($all),'?'));
+            $rows=$connection->execute_query("SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($placeholders)",$all)->fetch_all(MYSQLI_ASSOC);
+            $engines=array_column($rows,'ENGINE','TABLE_NAME');
+            if(array_diff($tables,array_keys($engines)))throw new Denied('provision_database');
+            foreach($engines as $engine){
+                if($engine!=='InnoDB')throw new Denied('provision_database');
+            }
             if(!$connection->begin_transaction())throw new Denied('provision_database');
             $transaction=true;
             if($connection->execute_query('SELECT id FROM users WHERE LOWER(user_name)=? LIMIT 1',[$uid])->fetch_row()
