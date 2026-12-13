@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace LibreCode\SuiteCrmOidc\Tests\Unit;
 use LibreCode\SuiteCrmOidc\Protocol\OidcClient;
-use LibreCode\SuiteCrmOidc\Security\{NativeUsers,OidcAuthenticator,SessionSubscriber};
+use LibreCode\SuiteCrmOidc\Security\{NativeUsers,NativeProvisioning,OidcAuthenticator,SessionSubscriber};
 use LibreCode\SuiteCrmOidc\Tests\Fixtures\{IdentityProvider,NativeUser,LegacyAuthentication};
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,18 +17,25 @@ use Symfony\Component\Security\Http\Session\SessionAuthenticationStrategy;
 
 final class SymfonyAuthenticationTest extends TestCase
 {
-    private function setupFlow(bool $localMfa=false,bool $bind=true): array
+    private function setupFlow(bool $localMfa=false,bool $bind=true,bool $jit=false,bool $disabled=false): array
     {
         if(!class_exists(\App\Module\Users\Entity\User::class,false))class_alias(NativeUser::class,\App\Module\Users\Entity\User::class);
         if(!class_exists(\App\Authentication\LegacyHandler\Authentication::class,false))class_alias(LegacyAuthentication::class,\App\Authentication\LegacyHandler\Authentication::class);
-        $settings=$this->settings();$p=$settings->providers['idp'];[$db,$registry]=$this->registry($settings);
+        $settings=$this->settings($jit?['provisioning'=>['group'=>'Accounting','provisioner_id'=>'actor','role_id'=>'role','security_group_id'=>'group']]:[]);$p=$settings->providers['idp'];[$db,$registry]=$this->registry($settings);
         if($bind)$registry->bind($p,'test-subject','native-id');
+        if($disabled)$registry->disable($p,'test-subject');
         $users=new class($localMfa) extends NativeUsers {
             public function __construct(private readonly bool $mfa){}
             public function resolve(string $id): \App\Module\Users\Entity\User{return new NativeUser($this->mfa);}
         };
         $idp=new IdentityProvider();$protocol=new OidcClient($idp);$tokens=new TokenStorage();
-        $authenticator=new OidcAuthenticator($settings,$protocol,$registry,$users,$tokens);
+        $provisioning=null;
+        if($jit){
+            $provisioning=$this->createMock(NativeProvisioning::class);
+            $provisioning->expects($bind?$this->never():$this->once())->method('create')
+                ->willReturnCallback(fn($provider,$claims)=>$registry->bind($provider,$claims['subject'],'native-id'));
+        }
+        $authenticator=new OidcAuthenticator($settings,$protocol,$registry,$users,$tokens,$provisioning);
         $legacy=new LegacyAuthentication();
         $subscriber=new SessionSubscriber($registry,$settings,$users,$tokens,$protocol,$authenticator,$legacy);
         $dispatcher=new EventDispatcher();
@@ -105,6 +112,21 @@ final class SymfonyAuthenticationTest extends TestCase
         self::assertStringEndsWith('/oidc?failed=1',$manager->authenticateRequest($request)->headers->get('Location'));
         self::assertNull($tokens->getToken());
         self::assertFalse($session->has(SessionSubscriber::MARKER));
+    }
+    public function testJitCallbackResolvesNewlyBoundAccount(): void
+    {
+        [$manager,$request,$session,$original,$registry,$tokens,$subscriber,$p]=$this->setupFlow(false,false,true);
+        self::assertTrue($manager->supports($request));
+        self::assertSame('https://rp.example.test/',$manager->authenticateRequest($request)->headers->get('Location'));
+        self::assertSame('native-id',$registry->identity($p,'test-subject')['user_id']);
+        self::assertTrue($registry->valid($registry->session($session->getId())));
+    }
+    public function testJitNeverRecreatesDisabledBinding(): void
+    {
+        [$manager,$request,$session,$original,$registry,$tokens]=$this->setupFlow(false,true,true,true);
+        self::assertTrue($manager->supports($request));
+        self::assertStringEndsWith('/oidc?failed=1',$manager->authenticateRequest($request)->headers->get('Location'));
+        self::assertNull($tokens->getToken());
     }
     public function testLocalTotpIsNotBypassed(): void
     {

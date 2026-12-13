@@ -18,6 +18,13 @@ providers:
     scopes: 'openid profile email groups'
     group_claim: groups
     required_groups: ['CRM']
+    # Optional first-login creation (AUTH_TYPE=native and transactional MariaDB/MySQL).
+    # Use a verified stable lowercase subject, verified email and local IDs.
+    # provisioning:
+    #   group: CRM
+    #   provisioner_id: '<active-native-admin-id>'
+    #   role_id: '<approved-role-id>'
+    #   security_group_id: '<approved-security-group-id>'
     session_seconds: 14400
     rp_logout: false
     backchannel_logout: true

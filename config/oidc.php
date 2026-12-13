@@ -4,7 +4,7 @@ use LibreCode\SuiteCrmOidc\Config\Settings;
 use LibreCode\SuiteCrmOidc\Console\OidcCommand;
 use LibreCode\SuiteCrmOidc\Controller\OidcController;
 use LibreCode\SuiteCrmOidc\Protocol\OidcClient;
-use LibreCode\SuiteCrmOidc\Security\{DefaultLoginSubscriber,NativeUsers,OidcAuthenticator,SessionSubscriber};
+use LibreCode\SuiteCrmOidc\Security\{DefaultLoginSubscriber,NativeUsers,NativeProvisioning,OidcAuthenticator,SessionSubscriber};
 use LibreCode\SuiteCrmOidc\Storage\{Registry,Schema};
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -14,7 +14,7 @@ return static function(ContainerConfigurator $config): void {
     $services=$config->services();
     $services->defaults()->autowire()->autoconfigure();
     $services->set(Settings::class)->args(['%env(SUITECRM_OIDC_CONFIG)%']);
-    foreach([OidcClient::class,Schema::class,Registry::class,NativeUsers::class,OidcAuthenticator::class,SessionSubscriber::class,OidcCommand::class] as $class) {
+    foreach([OidcClient::class,Schema::class,Registry::class,NativeUsers::class,NativeProvisioning::class,OidcAuthenticator::class,SessionSubscriber::class,OidcCommand::class] as $class) {
         $services->set($class);
     }
     $services->set(OidcController::class)->arg('$limiter', service('limiter.lc_oidc_request'))->tag('controller.service_arguments');

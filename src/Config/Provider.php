@@ -10,6 +10,7 @@ final class Provider
     public readonly array $origins, $required_groups;
     public readonly ?string $required_acr;
     public readonly ?int $max_age;
+    public readonly ?array $provisioning;
     public readonly int $session_seconds;
     public readonly bool $rp_logout, $backchannel_logout, $revoke_tokens;
 
@@ -37,6 +38,16 @@ final class Provider
         $this->group_claim=$data['group_claim']??'groups';
         if(!preg_match('/^[A-Za-z][A-Za-z0-9_.:-]{0,99}$/D',$this->group_claim)) throw new Denied('invalid_group_claim');
         $this->required_groups=OidcClient::groups($data['required_groups']??[]);
+        $rule=$data['provisioning']??null;
+        if($rule!==null){
+            if(!is_array($rule)||count($rule)!==4)throw new Denied('invalid_provisioning');
+            $group=self::string($rule,'group',255);
+            if(!in_array($group,$this->required_groups,true))throw new Denied('invalid_provisioning');
+            foreach(['provisioner_id','role_id','security_group_id'] as $key){
+                if(!preg_match('/^[A-Za-z0-9-]{1,36}$/D',self::string($rule,$key,36)))throw new Denied('invalid_provisioning');
+            }
+        }
+        $this->provisioning=$rule;
         $this->required_acr=isset($data['required_acr'])?self::string($data,'required_acr',255):null;
         $this->max_age=$data['max_age']??null;
         $this->session_seconds=$data['session_seconds']??14400;
