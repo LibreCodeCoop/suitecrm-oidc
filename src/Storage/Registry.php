@@ -40,11 +40,16 @@ final class Registry
             $this->audit('bind','success',$p->slug,$userId);
         });
     }
-    public function identity(Provider $p,string $subject): array
+    public function findIdentity(Provider $p,string $subject): ?array
     {
         $r=$this->db->fetchAssociative('SELECT * FROM lc_oidc_identities WHERE identity_key=?',[self::key($p->issuer,OidcClient::subject($subject))]);
-        if(!$r||!$r['enabled']||$r['provider']!==$p->slug||$r['subject']!==$subject)throw new Denied('identity_denied');
+        if(!$r)return null;
+        if(!$r['enabled']||$r['provider']!==$p->slug||$r['subject']!==$subject)throw new Denied('identity_denied');
         return $r;
+    }
+    public function identity(Provider $p,string $subject): array
+    {
+        return $this->findIdentity($p,$subject)??throw new Denied('identity_denied');
     }
     public function create(Provider $p,array $claims,string $userId,string $sessionId): void
     {

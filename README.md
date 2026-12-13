@@ -8,6 +8,7 @@ A Symfony-native OpenID Connect extension for SuiteCRM 8, maintained by LibreCod
 
 - Multiple confidential providers, discovery, exact HTTPS origins, PKCE S256, state/nonce, asymmetric token verification, issuer/audience/azp/time/at_hash checks, UserInfo subject verification, groups and optional ACR/authentication age.
 - Explicit issuer + sub to native SuiteCRM user ID associations. Existing native permissions, ACL, Security Groups and records stay authoritative. No email-based account takeover.
+- Optional first-login creation of a non-admin external-auth-only native account with one explicitly configured local role and Security Group. Disabled by default; existing bindings are never reassigned.
 - Native Symfony session migration, session lifetime and local revocation, signed Back-Channel Logout with replay and in-flight logout protection, optional RP-Initiated Logout and token revocation.
 - Deployment-owned configuration with secret files, encrypted retained tokens, epoch timestamps, additive idempotent tables, audit, CLI administration and metadata diagnostics.
 - Dedicated login chooser at /oidc, configurable provider button label, native login remains available.
@@ -25,10 +26,10 @@ composer audit --locked --abandoned=report
 composer test
 ```
 
-Run `sh tests/run-core-smoke.sh` for a disposable upstream container compilation, route/firewall/event and additive schema test. The unit suite uses a synthetic RSA-signing IdP, SQLite and the real Symfony AuthenticatorManager/SessionStrategyListener, with native user and legacy session test doubles. The core smoke test verifies actual SuiteCRM DI, routes, firewall and event ordering, not a real installed CRM user session. Production qualification must include both modern and legacy browser routes.
+Run `sh tests/run-core-smoke.sh` for a disposable upstream container compilation, route/firewall/event and additive schema test. The unit suite uses a synthetic RSA-signing IdP, SQLite and the real Symfony AuthenticatorManager/SessionStrategyListener, with native user and legacy session test doubles. The core smoke test verifies actual SuiteCRM DI, routes, firewall and event ordering; a disposable MariaDB installation also exercises native JIT creation, repeat use, denial and rollback. It does not yet qualify a real installed CRM browser session. Production qualification must include both modern and legacy browser routes.
 
 ## Explicit limits
 
-No automatic provisioning, permission/group synchronization, Angular login screen integration or graphical admin settings in this preview. Native accounts with locally enabled TOTP are denied by OIDC until the combined native-MFA flow is validated. CLI administration and the dedicated OIDC chooser are deliberate initial boundaries. No SAML migration/deployment is included.
+No automatic permission/group synchronization, Angular login screen integration or graphical admin settings in this preview. Native accounts with locally enabled TOTP are denied by OIDC until the combined native-MFA flow is validated. CLI administration and the dedicated OIDC chooser are deliberate initial boundaries. No SAML migration/deployment is included.
 
 AGPL-3.0-or-later. Independent extension, not an official SuiteCRM product.

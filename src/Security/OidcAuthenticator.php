@@ -18,7 +18,7 @@ final class OidcAuthenticator extends AbstractAuthenticator implements Authentic
 {
     public const ATTEMPT='lc_oidc_attempt';
     private ?array $verified = null;
-    public function __construct(private readonly Settings $settings,private readonly OidcClient $protocol,private readonly Registry $registry,private readonly NativeUsers $users,private readonly TokenStorageInterface $tokens){}
+    public function __construct(private readonly Settings $settings,private readonly OidcClient $protocol,private readonly Registry $registry,private readonly NativeUsers $users,private readonly TokenStorageInterface $tokens,private readonly ?NativeProvisioning $provisioning=null){}
     public function supports(Request $request): ?bool
     {
         return $this->settings->enabled&&$request->attributes->get('_route')==='lc_oidc_callback'&&$request->isMethod('GET');
@@ -36,7 +36,12 @@ final class OidcAuthenticator extends AbstractAuthenticator implements Authentic
             $code=$request->query->all()['code']??null;$iss=$request->query->all()['iss']??null;
             if(!is_string($code)||$code===''||strlen($code)>8192||($iss!==null&&!is_string($iss))||$request->query->has('error')||$request->query->has('id_token')||$request->query->has('access_token')||$request->query->has('response'))throw new Denied('invalid_callback');
             $claims=$this->protocol->exchange($provider,$attempt,$code,$iss);
-            $identity=$this->registry->identity($provider,$claims['subject']);
+            $identity=$this->registry->findIdentity($provider,$claims['subject']);
+            if($identity===null){
+                if($this->provisioning===null||$provider->provisioning===null)throw new Denied('identity_denied');
+                $this->provisioning->create($provider,$claims);
+                $identity=$this->registry->identity($provider,$claims['subject']);
+            }
             $user=$this->users->resolve($identity['user_id']);
             // Do not bypass an already configured local second factor. The
             // current preview only supports IdP MFA on non-local-TOTP accounts.

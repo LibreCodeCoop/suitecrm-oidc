@@ -68,3 +68,6 @@ php bin/console debug:router --env=prod --no-debug | grep lc_oidc_callback
 php bin/console lc:oidc install --env=prod --no-debug
 echo SAML_FIREWALL_COEXISTENCE_OK
 '
+
+# Install the real upstream CRM on disposable MariaDB and verify native JIT.
+sh "$root/tests/run-native-jit-smoke.sh" "$tmp/core"
