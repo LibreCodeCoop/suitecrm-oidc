@@ -85,13 +85,21 @@ final class Registry
         $this->db->executeStatement('UPDATE lc_oidc_sessions SET revoked=?,id_token=NULL,access_token=NULL WHERE session_key=? AND revoked IS NULL',[time(),self::sessionKey($sessionId)]);
         return $row;
     }
-    public function disable(Provider $p,string $subject): int
+    public function disable(Provider $p,string $subject,string $expectedUserId): int
     {
-        $key=self::key($p->issuer,OidcClient::subject($subject));
-        return $this->db->transactional(function()use($p,$key){
-            $n=$this->db->update('lc_oidc_identities',['enabled'=>0],['identity_key'=>$key,'provider'=>$p->slug]);
-            $this->db->executeStatement('UPDATE lc_oidc_sessions SET revoked=?,id_token=NULL,access_token=NULL WHERE identity_key=? AND revoked IS NULL',[time(),$key]);
-            $this->audit('disable','success',$p->slug);
+        $subject=OidcClient::subject($subject);
+        if(!preg_match('/^[a-zA-Z0-9-]{1,36}$/D',$expectedUserId))throw new Denied('invalid_user_id');
+        $key=self::key($p->issuer,$subject);
+        return $this->db->transactional(function()use($p,$key,$subject,$expectedUserId){
+            $row=$this->db->fetchAssociative('SELECT * FROM lc_oidc_identities WHERE identity_key=?',[$key]);
+            if(!$row||$row['provider']!==$p->slug||$row['subject']!==$subject||$row['user_id']!==$expectedUserId)throw new Denied('identity_mismatch');
+            // Conditional update keeps the identity check at the write boundary.
+            $where=['identity_key'=>$key,'provider'=>$p->slug,'subject'=>$subject,'user_id'=>$expectedUserId,'enabled'=>1];
+            $n=$this->db->update('lc_oidc_identities',['enabled'=>0],$where);
+            $current=$this->db->fetchAssociative('SELECT * FROM lc_oidc_identities WHERE identity_key=?',[$key]);
+            if(!$current||$current['provider']!==$p->slug||$current['subject']!==$subject||$current['user_id']!==$expectedUserId||(bool)$current['enabled'])throw new Denied('identity_changed');
+            $revoked=$this->db->executeStatement('UPDATE lc_oidc_sessions SET revoked=?,id_token=NULL,access_token=NULL WHERE identity_key=? AND provider=? AND user_id=? AND revoked IS NULL',[time(),$key,$p->slug,$expectedUserId]);
+            if($n||$revoked)$this->audit('disable','success',$p->slug,$expectedUserId);
             return $n;
         });
     }

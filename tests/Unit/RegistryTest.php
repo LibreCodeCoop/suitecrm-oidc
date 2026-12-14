@@ -50,8 +50,34 @@ final class RegistryTest extends TestCase
         self::assertSame(1,$r->backchannel($p,$logout));self::assertFalse($r->valid($r->session('session-a')));self::assertTrue($r->valid($r->session('session-b')));
         try{$r->backchannel($p,$logout);self::fail('Replay accepted');}catch(Denied $e){self::assertSame('logout_replay',$e->reason);}
         self::assertTrue($r->valid($r->session('session-b')));
-        self::assertSame(1,$r->disable($p,'test-subject'));self::assertFalse($r->valid($r->session('session-b')));
+        self::assertSame(1,$r->disable($p,'test-subject','native-id'));self::assertFalse($r->valid($r->session('session-b')));
     }
+    public function testOperatorDisableRequiresExactNativeAccountAndPreservesOtherSessions(): void
+    {
+        $s=$this->settings();$p=$s->providers['idp'];[$db,$r]=$this->registry($s);
+        $r->bind($p,'test-subject','native-id');$r->bind($p,'other-subject','other-id');
+        $r->create($p,$this->claims(),'native-id','session-a');
+        $r->create($p,$this->claims(['subject'=>'other-subject']),'other-id','session-b');
+        $users=$this->createMock(\LibreCode\SuiteCrmOidc\Security\NativeUsers::class);
+        $command=new \LibreCode\SuiteCrmOidc\Console\OidcCommand($s,new \LibreCode\SuiteCrmOidc\Storage\Schema($db),$r,new \LibreCode\SuiteCrmOidc\Protocol\OidcClient(new \LibreCode\SuiteCrmOidc\Tests\Fixtures\IdentityProvider()),$users);
+        $tester=new \Symfony\Component\Console\Tester\CommandTester($command);
+        $args=['action'=>'disable','provider'=>'idp','subject'=>'test-subject'];
+        foreach([[],['user-id'=>'other-id'],['user-id'=>'NATIVE-ID'],['user-id'=>'invalid/id']] as $bad){
+            self::assertSame(1,$tester->execute($args+$bad),'Unverified native account accepted');
+            self::assertTrue($r->valid($r->session('session-a')));
+            self::assertTrue($r->valid($r->session('session-b')));
+        }
+        self::assertSame(1,$tester->execute(['action'=>'disable','provider'=>'idp','subject'=>'missing-subject','user-id'=>'native-id']));
+        self::assertSame(0,$tester->execute($args+['user-id'=>'native-id']));
+        self::assertFalse($r->valid($r->session('session-a')));
+        self::assertNull($r->session('session-a')['id_token']);
+        self::assertNull($r->session('session-a')['access_token']);
+        self::assertTrue($r->valid($r->session('session-b')));
+        self::assertSame(0,$tester->execute($args+['user-id'=>'native-id']));
+        self::assertTrue($r->valid($r->session('session-b')));
+        self::assertSame(1,(int)$db->fetchOne("SELECT COUNT(*) FROM lc_oidc_audit WHERE event='disable' AND user_id='native-id'"));
+    }
+
     public function testLogoutArrivingBeforeSessionCreationIsNotLost(): void
     {
         $s=$this->settings();$p=$s->providers['idp'];[$db,$r]=$this->registry($s);
