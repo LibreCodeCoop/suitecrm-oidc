@@ -66,7 +66,7 @@ Remove the provisioning rule to stop new automatic creation. Existing linked acc
 
 ## Revocation, monitoring and rollback
 
-Disable an association with `php bin/console lc:oidc disable nextcloud '<verified-subject>' --env=prod`. Its federated sessions are invalidated on the next guarded request. Native account offboarding and API credentials remain separate. Group claims are checked on reauthentication. Signed logout events revoke matching sessions and protect against replay. Native logout is local; use the explicit federated sign-out form at /oidc?signout=1 for optional remote logout/revocation (the normal /oidc entry no longer displays the form when a default provider is configured).
+Disable an association with `php bin/console lc:oidc disable nextcloud '<verified-subject>' '<expected-native-user-id>' --env=prod`. The exact provider, subject and native user ID must match the stored association; repeated disablement is safe. Its federated sessions are invalidated on the next guarded request. Native account offboarding and API credentials remain separate. Group claims are checked on reauthentication. Signed logout events revoke matching sessions and protect against replay. Native logout is local; use the explicit federated sign-out form at /oidc?signout=1 for optional remote logout/revocation (the normal /oidc entry no longer displays the form when a default provider is configured).
 
 Schedule `php bin/console lc:oidc prune --env=prod` daily. Expired token ciphertext, attempts, replay records and old audit events are cleared. Keep session tombstones until the corresponding legacy session files are physically destroyed; deleting them prematurely can weaken the direct legacy guard. Establish a safe operator retention process before scaling.
 

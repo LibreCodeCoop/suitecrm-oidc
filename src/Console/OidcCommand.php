@@ -30,7 +30,7 @@ final class OidcCommand extends Command
             if($action==='inspect'){$o->writeln(json_encode($this->protocol->inspect($p),JSON_THROW_ON_ERROR));return self::SUCCESS;}
             $subject=OidcClient::subject($i->getArgument('subject'));
             if($action==='bind'){$user=$this->users->resolve((string)$i->getArgument('user-id'));$this->registry->bind($p,$subject,$user->getId());$o->writeln('Explicit native account association created.');return self::SUCCESS;}
-            if($action==='disable'){$o->writeln('Disabled links: '.$this->registry->disable($p,$subject));return self::SUCCESS;}
+            if($action==='disable'){$o->writeln('Disabled links: '.$this->registry->disable($p,$subject,(string)$i->getArgument('user-id')));return self::SUCCESS;}
             throw new Denied('unknown_action');
         }catch(\Throwable $e){$o->writeln('<error>OIDC operation failed: '.($e instanceof Denied?$e->reason:'operation_failed ('.get_class($e).')').'</error>');return self::FAILURE;}
     }

@@ -23,7 +23,7 @@ final class SymfonyAuthenticationTest extends TestCase
         if(!class_exists(\App\Authentication\LegacyHandler\Authentication::class,false))class_alias(LegacyAuthentication::class,\App\Authentication\LegacyHandler\Authentication::class);
         $settings=$this->settings($jit?['provisioning'=>['group'=>'Accounting','provisioner_id'=>'actor','role_id'=>'role','security_group_id'=>'group']]:[]);$p=$settings->providers['idp'];[$db,$registry]=$this->registry($settings);
         if($bind)$registry->bind($p,'test-subject','native-id');
-        if($disabled)$registry->disable($p,'test-subject');
+        if($disabled)$registry->disable($p,'test-subject','native-id');
         $users=new class($localMfa) extends NativeUsers {
             public function __construct(private readonly bool $mfa){}
             public function resolve(string $id): \App\Module\Users\Entity\User{return new NativeUser($this->mfa);}

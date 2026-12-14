@@ -51,8 +51,16 @@ try{
     $db->update('users',['status'=>'Inactive'],['id'=>'native-id']);
     check(!$guard->allows($legacy,$settings,Registry::sessionKey('session-a')),'Inactive user accepted');
     $db->update('users',['status'=>'Active'],['id'=>'native-id']);
-    $registry->revoke('session-a');
+    try{
+        $registry->disable($p,'subject','NATIVE-ID');
+        throw new RuntimeException('Case-insensitive native account accepted');
+    }catch(\LibreCode\SuiteCrmOidc\Protocol\Denied $e){
+        check($e->reason==='identity_mismatch','Unexpected disablement denial');
+    }
+    check($guard->allows($legacy,$settings,Registry::sessionKey('session-a')),'Denied disablement revoked session');
+    check($registry->disable($p,'subject','native-id')===1,'Verified disablement failed');
     check(!$guard->allows($legacy,$settings,Registry::sessionKey('session-a')),'Revoked session accepted');
+    check($registry->disable($p,'subject','native-id')===0,'Repeated disablement not idempotent');
     echo "MARIADB_MIXED_COLLATION_REGRESSION_OK\n";
 }finally{
     unlink($dir.'/config.yaml');unlink($dir.'/secret');rmdir($dir);

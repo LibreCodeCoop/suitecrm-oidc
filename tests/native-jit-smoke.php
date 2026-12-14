@@ -58,7 +58,7 @@ try{
     }
     check($registry->findIdentity($p,'jit-other')===null,'Denied binding created');
     check((int)$db->fetchOne("SELECT COUNT(*) FROM users WHERE user_name='jit-other'")===0,'Denied user created');
-    $registry->disable($p,'jit-one');
+    $registry->disable($p,'jit-one',$id);
     try{$provision->create($p,$claim);throw new RuntimeException('Disabled binding recreated');}catch(Denied $e){}
     check((int)$db->fetchOne("SELECT COUNT(*) FROM users WHERE user_name='jit-one'")===1,'Disabled user duplicated');
     // An existing custom-field table must be transactional, even if the
