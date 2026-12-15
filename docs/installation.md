@@ -96,3 +96,10 @@ state. The MCP still requires explicit review, CSRF protection, both write
 gates and the actor's existing personal CRM API authorization. Existing
 browser routes, native API and legacy session guards remain protected; the
 new route is disabled without this configuration.
+
+The approval proof also includes a boolean `system_admin` claim derived
+only from the freshly resolved native active CRM user, not from provider
+groups or browser input. The MCP may opt in to delegated review by full
+system administrators. The OIDC route remains an identity/authority proof
+endpoint; it does not see or execute proposal data. A fresh proof at delegated
+confirmation rechecks the session and native account.

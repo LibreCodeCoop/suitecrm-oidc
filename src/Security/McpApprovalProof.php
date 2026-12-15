@@ -22,7 +22,7 @@ final class McpApprovalProof
         return is_string($state) && preg_match('/^[A-Za-z0-9_-]{43}$/D',$state)===1;
     }
 
-    public function destination(string $state,string $userId): string
+    public function destination(string $state,string $userId,bool $systemAdmin=false): string
     {
         if(!$this->enabled() || !self::validState($state)
             || !preg_match('/^[A-Za-z0-9-]{1,36}$/D',$userId)) {
@@ -39,7 +39,7 @@ final class McpApprovalProof
         $now=time();
         $code=JWT::encode([
             'iss'=>$origin,'aud'=>$this->callback,'sub'=>$userId,'iat'=>$now,'exp'=>$now+60,
-            'state'=>$state,'purpose'=>'suitecrm-mcp-browser-approval-v1',
+            'state'=>$state,'purpose'=>'suitecrm-mcp-browser-approval-v1','system_admin'=>$systemAdmin,
         ],base64_encode($secret),'EdDSA');
         return $this->callback.'?'.http_build_query(['state'=>$state,'code'=>$code],'','&',PHP_QUERY_RFC3986);
     }

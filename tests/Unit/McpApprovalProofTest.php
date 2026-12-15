@@ -30,6 +30,9 @@ final class McpApprovalProofTest extends TestCase
             self::assertSame($state,$claims->state);
             self::assertSame('suitecrm-mcp-browser-approval-v1',$claims->purpose);
             self::assertSame(60,$claims->exp-$claims->iat);
+            self::assertFalse($claims->system_admin);
+            parse_str((string)parse_url($proof->destination($state,$subject,true),PHP_URL_QUERY),$admin);
+            self::assertTrue(JWT::decode($admin['code'],new Key(base64_encode($public),'EdDSA'))->system_admin);
             parse_str((string)parse_url($proof->destination($state,'1'),PHP_URL_QUERY),$native);
             self::assertSame('1',JWT::decode($native['code'],new Key(base64_encode($public),'EdDSA'))->sub);
             $this->expectException(\RuntimeException::class);
