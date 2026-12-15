@@ -57,10 +57,18 @@ final class SessionSubscriber implements EventSubscriberInterface
             $u=$this->tokens->getToken()?->getUser();
             if($row&&$u&&$this->registry->valid($row)&&$this->users->resolve($row['user_id'])->getId()===$u->getId())return;
         }catch(\Throwable){}
+        // Capture only the pending approval state before invalidating the
+        // entire session; never preserve authentication or other attributes.
+        $state=$r->query->all()['state']??null;
+        if(!$r->query->has('state')){
+            $pending=$s->get(\LibreCode\SuiteCrmOidc\Controller\McpApprovalController::PENDING);
+            if(is_array($pending)&&($pending['expires']??0)>time()){
+                $state=$pending['state']??null;
+            }
+        }
         $this->clear($r);
         // Only the browser approval entry point may restart interactive login.
         // APIs and other requests still receive the original fail-closed 401.
-        $state=$r->query->all()['state']??null;
         if($r->isMethod('GET')&&$r->attributes->get('_route')==='lc_oidc_mcp_approval'
             &&McpApprovalProof::validState($state)){
             $event->setResponse(Responses::safe(new RedirectResponse($this->settings->baseUrl.'/oidc/mcp-approval?'.http_build_query(['state'=>$state],'','&',PHP_QUERY_RFC3986),303)));

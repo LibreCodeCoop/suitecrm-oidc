@@ -25,7 +25,7 @@ final class McpApprovalProof
     public function destination(string $state,string $userId): string
     {
         if(!$this->enabled() || !self::validState($state)
-            || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iD',$userId)) {
+            || !preg_match('/^[A-Za-z0-9-]{1,36}$/D',$userId)) {
             throw new \RuntimeException('Invalid MCP approval identity');
         }
         $origin=OriginPolicy::origin($this->settings->baseUrl);
