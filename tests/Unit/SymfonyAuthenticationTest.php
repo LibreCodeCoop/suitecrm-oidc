@@ -191,4 +191,24 @@ final class SymfonyAuthenticationTest extends TestCase
         self::assertNull($tokens->getToken());
         self::assertFalse($session->has(SessionSubscriber::MARKER));
     }
+
+    public function testRevokedResumedApprovalRestartsWithPendingStateOnly(): void
+    {
+        [$manager,$request,$session,$original,$registry,$tokens,$subscriber]=$this->setupFlow();
+        self::assertTrue($manager->supports($request));
+        $manager->authenticateRequest($request);
+        $registry->revoke($session->getId());
+        $state=str_repeat('c',43);
+        $session->set(McpApprovalController::PENDING,['state'=>$state,'expires'=>time()+120]);
+        $next=Request::create('https://rp.example.test/oidc/mcp-approval','GET',[],[$session->getName()=>$session->getId()]);
+        $next->attributes->set('_route','lc_oidc_mcp_approval');
+        $next->setSession($session);
+        $event=new RequestEvent($this->createMock(HttpKernelInterface::class),$next,HttpKernelInterface::MAIN_REQUEST);
+        $subscriber->request($event);
+        self::assertSame(303,$event->getResponse()->getStatusCode());
+        self::assertSame('https://rp.example.test/oidc/mcp-approval?state='.$state,$event->getResponse()->headers->get('Location'));
+        self::assertFalse($session->has(McpApprovalController::PENDING));
+        self::assertFalse($session->has(SessionSubscriber::MARKER));
+        self::assertNull($tokens->getToken());
+    }
 }
