@@ -1,3 +1,7 @@
 librecode_oidc:
     resource: '../../vendor/librecodecoop/suitecrm-oidc/src/Controller/OidcController.php'
     type: attribute
+
+librecode_oidc_mcp_approval:
+    resource: '../../vendor/librecodecoop/suitecrm-oidc/src/Controller/McpApprovalController.php'
+    type: attribute
