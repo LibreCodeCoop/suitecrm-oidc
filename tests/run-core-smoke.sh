@@ -44,7 +44,8 @@ php bin/console cache:clear --env=prod --no-debug --no-warmup
 php bin/console debug:container --parameter=auth.logout.after_logout_path --env=prod --no-debug | grep -F "./?native=1"
 php bin/console debug:config security firewalls --env=prod --no-debug | grep -F "/?native=1"
 php bin/console debug:router --env=prod --no-debug > /tmp/routes
-test "$(grep -c lc_oidc_ /tmp/routes)" = 6
+test "$(grep -c lc_oidc_ /tmp/routes)" = 7
+grep -F lc_oidc_mcp_approval /tmp/routes
 grep lc_oidc_ /tmp/routes
 php bin/console debug:firewall main --env=prod --no-debug > /tmp/firewall
 test "$(grep -c "LibreCode\\\\SuiteCrmOidc\\\\Security\\\\OidcAuthenticator" /tmp/firewall)" = 2

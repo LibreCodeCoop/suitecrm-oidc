@@ -71,3 +71,28 @@ Disable an association with `php bin/console lc:oidc disable nextcloud '<verifie
 Schedule `php bin/console lc:oidc prune --env=prod` daily. Expired token ciphertext, attempts, replay records and old audit events are cleared. Keep session tombstones until the corresponding legacy session files are physically destroyed; deleting them prematurely can weaken the direct legacy guard. Establish a safe operator retention process before scaling.
 
 Rollback: set enabled: false and keep the config, hook and tables. This denies existing OIDC sessions on guarded requests, retains native login and avoids deleting CRM data. Do not remove the guard/package or drop the registry until all federated native/legacy sessions have been invalidated and physically purged. No broad database rollback or global session purge without explicit operational approval.
+
+## Optional modern MCP browser approval
+
+For an MCP installation with the matching browser-proof implementation, use
+the Symfony route `/oidc/mcp-approval`. It requires a valid, fully authenticated
+federated CRM session and a current native user; the proof is not an API token.
+An anonymous browser resumes this fixed route after the configured default
+provider authenticates. Configure a separate Ed25519 seed file (base64 of 32
+random bytes, with the same private-file permissions as other OIDC secrets).
+Expose only its derived public key to the MCP server. Supply these real
+process environment variables to Symfony:
+
+- `SUITECRM_MCP_APPROVAL_CALLBACK`: exact same-origin MCP callback, e.g.
+  `https://crm.example.org/suitecrm-mcp-auth/callback`.
+- `SUITECRM_MCP_APPROVAL_SIGNING_KEY_FILE`: absolute path to the private seed.
+
+A revoked or expired approval-entry session is cleared before interactive
+reauthentication; other guarded requests still fail closed. Do not reuse
+the OIDC encryption or provider signing keys. Redact query
+parameters on both the approval route and callback. The signed identity proof
+expires after 60 seconds and is bound to the exact callback and one-time MCP
+state. The MCP still requires explicit review, CSRF protection, both write
+gates and the actor's existing personal CRM API authorization. Existing
+browser routes, native API and legacy session guards remain protected; the
+new route is disabled without this configuration.

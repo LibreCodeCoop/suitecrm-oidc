@@ -58,6 +58,14 @@ final class SessionSubscriber implements EventSubscriberInterface
             if($row&&$u&&$this->registry->valid($row)&&$this->users->resolve($row['user_id'])->getId()===$u->getId())return;
         }catch(\Throwable){}
         $this->clear($r);
+        // Only the browser approval entry point may restart interactive login.
+        // APIs and other requests still receive the original fail-closed 401.
+        $state=$r->query->all()['state']??null;
+        if($r->isMethod('GET')&&$r->attributes->get('_route')==='lc_oidc_mcp_approval'
+            &&McpApprovalProof::validState($state)){
+            $event->setResponse(Responses::safe(new RedirectResponse($this->settings->baseUrl.'/oidc/mcp-approval?'.http_build_query(['state'=>$state],'','&',PHP_QUERY_RFC3986),303)));
+            return;
+        }
         $event->setResponse(Responses::safe(new JsonResponse(['error'=>'Federated session expired or revoked'],401)));
     }
     private function clear(\Symfony\Component\HttpFoundation\Request $request): void

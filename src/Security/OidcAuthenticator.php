@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace LibreCode\SuiteCrmOidc\Security;
 use LibreCode\SuiteCrmOidc\Config\Settings;
+use LibreCode\SuiteCrmOidc\Controller\McpApprovalController;
 use LibreCode\SuiteCrmOidc\Protocol\{Denied,OidcClient,OriginPolicy};
 use LibreCode\SuiteCrmOidc\Storage\Registry;
 use Symfony\Component\HttpFoundation\{Request,Response,RedirectResponse,JsonResponse};
@@ -60,11 +61,15 @@ final class OidcAuthenticator extends AbstractAuthenticator implements Authentic
     public function hasVerified(): bool {return $this->verified!==null;}
     public function onAuthenticationSuccess(Request $request,TokenInterface $token,string $firewallName): ?Response
     {
-        return Responses::safe(new RedirectResponse($this->settings->baseUrl.'/'));
+        $pending=$request->getSession()->get(McpApprovalController::PENDING);
+        $path=is_array($pending)&&McpApprovalProof::validState($pending['state']??null)&&($pending['expires']??0)>time()
+            ? '/oidc/mcp-approval' : '/';
+        return Responses::safe(new RedirectResponse($this->settings->baseUrl.$path));
     }
     public function onAuthenticationFailure(Request $request,AuthenticationException $exception): ?Response
     {
         $this->verified=null;
+        if($request->hasSession())$request->getSession()->remove(McpApprovalController::PENDING);
         return Responses::safe(new RedirectResponse($this->settings->baseUrl.'/oidc?failed=1'));
     }
     public function start(Request $request,?AuthenticationException $authException=null): Response
