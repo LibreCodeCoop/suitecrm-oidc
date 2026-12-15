@@ -44,10 +44,11 @@ final class McpApprovalController
             if(!$user instanceof User || !$this->security->isGranted('IS_AUTHENTICATED_FULLY')
                 || !$session->has(SessionSubscriber::MARKER))throw new \RuntimeException();
             $row=$this->registry->session($session->getId());
-            if(!$row||!$this->registry->valid($row)||$row['user_id']!==$user->getId()
-                || $this->users->resolve($row['user_id'])->getId()!==$user->getId())throw new \RuntimeException();
+            if(!$row||!$this->registry->valid($row)||$row['user_id']!==$user->getId())throw new \RuntimeException();
+            $native=$this->users->resolve($row['user_id']);
+            if($native->getId()!==$user->getId())throw new \RuntimeException();
             $session->remove(self::PENDING);
-            return Responses::safe(new RedirectResponse($this->proof->destination($pending['state'],$user->getId()),303));
+            return Responses::safe(new RedirectResponse($this->proof->destination($pending['state'],$user->getId(),$native->getIsAdmin()===true),303));
         }catch(\Throwable){
             return Responses::safe(new Response('MCP approval authentication unavailable. Reopen the proposal after signing in.',401));
         }

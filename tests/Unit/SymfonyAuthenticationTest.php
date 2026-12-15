@@ -28,8 +28,8 @@ final class SymfonyAuthenticationTest extends TestCase
         if($bind)$registry->bind($p,'test-subject',$userId);
         if($disabled)$registry->disable($p,'test-subject',$userId);
         $users=new class($localMfa,$userId) extends NativeUsers {
-            public function __construct(private readonly bool $mfa,private readonly string $id){}
-            public function resolve(string $id): \App\Module\Users\Entity\User{return new NativeUser($this->mfa,$this->id);}
+            public function __construct(private readonly bool $mfa,private readonly string $id,public bool $admin=false){}
+            public function resolve(string $id): \App\Module\Users\Entity\User{return new NativeUser($this->mfa,$this->id,$this->admin);}
         };
         $idp=new IdentityProvider();$protocol=new OidcClient($idp);$tokens=new TokenStorage();
         $provisioning=null;
@@ -167,6 +167,22 @@ final class SymfonyAuthenticationTest extends TestCase
             self::assertStringStartsWith($callback.'?state='.$state.'&code=',$result->headers->get('Location'));
             self::assertFalse($session->has(McpApprovalController::PENDING));
             self::assertSame(401,$controller->approval($next)->getStatusCode());
+            // The capability must come from the fresh native account, not the
+            // cached login token, provider attributes or the browser query.
+            $public=base64_encode(sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair(base64_decode(file_get_contents($key),true))));
+            $claims=function($response)use($public){
+                parse_str((string)parse_url($response->headers->get('Location'),PHP_URL_QUERY),$q);
+                return \Firebase\JWT\JWT::decode($q['code'],new \Firebase\JWT\Key($public,'EdDSA'));
+            };
+            self::assertFalse($claims($result)->system_admin);
+            $users->admin=true;
+            $entry=Request::create('https://rp.example.test/oidc/mcp-approval?state='.str_repeat('b',43).'&system_admin=false');
+            $entry->setSession($session);
+            self::assertTrue($claims($controller->approval($entry))->system_admin);
+            $users->admin=false;
+            $entry=Request::create('https://rp.example.test/oidc/mcp-approval?state='.str_repeat('c',43).'&system_admin=true');
+            $entry->setSession($session);
+            self::assertFalse($claims($controller->approval($entry))->system_admin);
             $registry->revoke($session->getId());
             $revoked=Request::create('https://rp.example.test/oidc/mcp-approval?state='.$state);
             $revoked->setSession($session);
