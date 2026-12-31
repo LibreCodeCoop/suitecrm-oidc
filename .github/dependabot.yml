@@ -13,6 +13,18 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
+    ignore:
+      # SuiteCRM 8.10 ships Doctrine ORM 2, DBAL 3, Symfony 6.4 and Guzzle 7.
+      - dependency-name: "doctrine/orm"
+        versions: [">=3"]
+      - dependency-name: "doctrine/dbal"
+        versions: [">=4"]
+      - dependency-name: "symfony/*"
+        versions: [">=7"]
+      - dependency-name: "guzzlehttp/guzzle"
+        versions: [">=8"]
+      - dependency-name: "guzzlehttp/psr7"
+        versions: [">=3"]
 
   - package-ecosystem: docker
     directory: /tests/runtime
